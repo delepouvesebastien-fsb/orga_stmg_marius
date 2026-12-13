@@ -1,108 +1,128 @@
 import streamlit as st
 import os
 
-# ============================================
-# TITRE ET MESSAGE DE BIENVENUE
-# ============================================
-
+# ===========================================
+# 🏠 TITRE ET INTRODUCTION
+# ===========================================
 st.title("📚 Organisation Scolaire de Marius")
-
-st.write("Bienvenue dans ton outil d'organisation ! Ici tu vas pouvoir ranger tes cours, suivre tes examens et préparer tes révisions.")
-
+st.write("Bienvenue dans ton espace personnel pour organiser tes cours, tes révisions et tes examens !")
 st.success("L'application fonctionne correctement !")
 
-st.divider()
-
-# ============================================
-# SECTION : AJOUTER UN COURS
-# ============================================
-
-st.header("📁 Ajouter un cours")
-
+# ===========================================
+# 📖 CHOIX DE LA MATIÈRE
+# ===========================================
 matiere = st.selectbox(
     "Choisis la matière :",
     ["Management", "Droit", "Économie", "Sciences de Gestion", "Français", "Maths", "Espagnol"]
 )
 
-# On regroupe tout dans un formulaire : rien ne se passe tant qu'on n'a pas cliqué sur le bouton
+# ===========================================
+# 📥 FORMULAIRE D'AJOUT D'UN COURS
+# ===========================================
 with st.form("formulaire_ajout_cours"):
-    fichier = st.file_uploader("Dépose ton cours ici (PDF ou photo) :", type=["pdf", "jpg", "jpeg", "png"])
+    fichier = st.file_uploader(
+        "Dépose ton cours ici (PDF ou photo) :",
+        type=["pdf", "jpg", "jpeg", "png"]
+    )
     date_cours = st.date_input("📅 Date du cours :")
     commentaire = st.text_area(
         "💬 Commentaire (optionnel) :",
         placeholder="Ex : chapitre sur les marchés, à revoir avant le contrôle"
     )
-    
-    bouton_enregistrer = st.form_submit_button("💾 Enregistrer le cours")
+    submit = st.form_submit_button("💾 Enregistrer le cours")
 
-# Ce qui se passe quand on clique sur le bouton
-if bouton_enregistrer:
-    if fichier is not None:
-        # On crée (si besoin) le dossier de la matière
-        dossier_matiere = os.path.join("cours", matiere)
-        os.makedirs(dossier_matiere, exist_ok=True)
-        
-        # On enregistre le fichier du cours
-        chemin_fichier = os.path.join(dossier_matiere, fichier.name)
-        with open(chemin_fichier, "wb") as f:
-            f.write(fichier.getbuffer())
-        
-        # On enregistre la date et le commentaire dans un fichier "jumeau"
-        chemin_infos = chemin_fichier + ".infos.txt"
-        with open(chemin_infos, "w", encoding="utf-8") as f:
-            f.write(f"Date du cours : {date_cours}\n")
-            f.write(f"Commentaire : {commentaire}\n")
-        
-        st.success(f"✅ Fichier '{fichier.name}' enregistré pour {matiere} !")
-    else:
-        st.warning("⚠️ Merci de déposer un fichier avant d'enregistrer.")
+    if submit:
+        if fichier is not None:
+            # Création du dossier de la matière s'il n'existe pas
+            dossier_matiere = os.path.join("cours", matiere)
+            os.makedirs(dossier_matiere, exist_ok=True)
 
-st.divider()
+            # Enregistrement du fichier (écriture binaire)
+            chemin_fichier = os.path.join(dossier_matiere, fichier.name)
+            with open(chemin_fichier, "wb") as f:
+                f.write(fichier.getbuffer())
 
-# ============================================
-# SECTION : COURS DÉJÀ ENREGISTRÉS
-# ============================================
+            # Enregistrement des informations (date + commentaire) dans un fichier jumeau
+            chemin_infos = chemin_fichier + ".infos.txt"
+            with open(chemin_infos, "w", encoding="utf-8") as f:
+                f.write(f"Date du cours : {date_cours}\n")
+                f.write(f"Commentaire : {commentaire}\n")
 
-st.header("📚 Cours déjà enregistrés")
+            st.success(f"✅ Fichier '{fichier.name}' enregistré pour {matiere} !")
+        else:
+            st.warning("⚠️ Merci de déposer un fichier avant d'enregistrer.")
 
-dossier_matiere_actuelle = os.path.join("cours", matiere)
+# ===========================================
+# 📂 AFFICHAGE DE LA LISTE DES COURS
+# ===========================================
+st.subheader(f"📂 Tes cours en {matiere}")
 
-if os.path.exists(dossier_matiere_actuelle):
-    tous_les_fichiers = os.listdir(dossier_matiere_actuelle)
-    # On garde seulement les vrais cours (on ignore les fichiers .infos.txt)
-    fichiers_existants = [f for f in tous_les_fichiers if not f.endswith(".infos.txt")]
-    
-    if len(fichiers_existants) > 0:
-        st.write(f"Voici les cours de **{matiere}** :")
-        
-        for nom_fichier in fichiers_existants:
-            colonne_nom, colonne_bouton = st.columns([4, 1])
-            
-            with colonne_nom:
+dossier_matiere = os.path.join("cours", matiere)
+
+if os.path.exists(dossier_matiere):
+    # On récupère tous les fichiers, en excluant les fichiers jumeaux (.infos.txt et .resume.txt)
+    fichiers = [
+        f for f in os.listdir(dossier_matiere)
+        if not f.endswith(".infos.txt") and not f.endswith(".resume.txt")
+    ]
+
+    if fichiers:
+        for nom_fichier in fichiers:
+            chemin_fichier = os.path.join(dossier_matiere, nom_fichier)
+            chemin_infos = chemin_fichier + ".infos.txt"
+            chemin_resume = chemin_fichier + ".resume.txt"
+
+            # --- Ligne principale : nom du fichier + bouton supprimer ---
+            col1, col2 = st.columns([4, 1])
+
+            with col1:
                 st.write(f"📄 {nom_fichier}")
-                
-                # On affiche la date et le commentaire s'ils existent
-                chemin_infos = os.path.join(dossier_matiere_actuelle, nom_fichier + ".infos.txt")
+
+                # Affichage des infos (date + commentaire) si elles existent
                 if os.path.exists(chemin_infos):
                     with open(chemin_infos, "r", encoding="utf-8") as f:
                         contenu_infos = f.read()
                     st.caption(contenu_infos.replace("\n", " — "))
-            
-            with colonne_bouton:
+
+            with col2:
                 if st.button("🗑️ Supprimer", key=f"suppr_{matiere}_{nom_fichier}"):
-                    # Suppression du cours
-                    chemin_a_supprimer = os.path.join(dossier_matiere_actuelle, nom_fichier)
-                    os.remove(chemin_a_supprimer)
-                    
-                    # Suppression du fichier d'infos associé (s'il existe)
-                    chemin_infos_a_supprimer = chemin_a_supprimer + ".infos.txt"
-                    if os.path.exists(chemin_infos_a_supprimer):
-                        os.remove(chemin_infos_a_supprimer)
-                    
-                    st.success(f"Fichier '{nom_fichier}' supprimé !")
+                    # Suppression du cours et de ses fichiers jumeaux
+                    os.remove(chemin_fichier)
+                    if os.path.exists(chemin_infos):
+                        os.remove(chemin_infos)
+                    if os.path.exists(chemin_resume):
+                        os.remove(chemin_resume)
+                    st.success(f"✅ '{nom_fichier}' a été supprimé.")
                     st.rerun()
+
+            # --- Zone résumé et exercices (Claude) ---
+            contenu_resume_existant = ""
+            if os.path.exists(chemin_resume):
+                with open(chemin_resume, "r", encoding="utf-8") as f:
+                    contenu_resume_existant = f.read()
+
+            with st.expander("📝 Résumé et exercices (Claude)"):
+                contenu_resume = st.text_area(
+                    "Colle ici le résumé de Claude :",
+                    value=contenu_resume_existant,
+                    key=f"resume_{matiere}_{nom_fichier}",
+                    height=200
+                )
+
+                if st.button("💾 Enregistrer le résumé", key=f"save_resume_{matiere}_{nom_fichier}"):
+                    with open(chemin_resume, "w", encoding="utf-8") as f:
+                        f.write(contenu_resume)
+                    st.success("✅ Résumé enregistré !")
+                    st.rerun()
+
+                # Aperçu formaté (comme dans le chat Claude)
+                if contenu_resume_existant:
+                    st.markdown("---")
+                    st.markdown("**👀 Aperçu formaté :**")
+                    st.markdown(contenu_resume_existant)
+
+            st.divider()
     else:
         st.info(f"Aucun cours enregistré pour {matiere} pour l'instant.")
 else:
     st.info(f"Aucun cours enregistré pour {matiere} pour l'instant.")
-
