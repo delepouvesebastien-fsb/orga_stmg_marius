@@ -19,7 +19,7 @@ st.header("📁 Ajouter un cours")
 # Liste déroulante pour choisir la matière
 matiere = st.selectbox(
     "Choisis la matière :",
-    ["Management", "Droit", "Économie", "Sciences de Gestion", "Français", "Maths"]
+    ["Management", "Droit", "Économie", "Sciences de Gestion", "Français", "Maths", "Espagnol"]
 )
 
 # Zone d'upload de fichier
