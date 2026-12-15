@@ -54,7 +54,6 @@ def formater_date(date_obj):
     return f"{jour_semaine} {date_obj.strftime('%d/%m/%Y')}"
 
 def obtenir_prochain_examen():
-    """Renvoie (jours_restants, examen) pour l'examen futur le plus proche, ou None."""
     examens = charger_examens()
     aujourd_hui = date.today()
     examens_futurs = []
@@ -159,7 +158,6 @@ creer_dossiers()
 
 st.title("📚 Organisation Scolaire de Marius")
 
-# --- Finition 4 : résumé rapide dans la barre latérale ---
 prochain = obtenir_prochain_examen()
 st.sidebar.markdown("---")
 if prochain is None:
@@ -177,7 +175,7 @@ else:
 
 page = st.sidebar.radio("Navigation", ["🏠 Accueil", "📂 Mes cours", "🗓️ Agenda Examens", "📋 Planning de Révisions", "📝 Exercices & Quiz", "📊 Progression"])
 
-# --- Finition 1 : page d'accueil ---
+# --- Page Accueil ---
 if page == "🏠 Accueil":
     st.header("🏠 Accueil")
     st.write("Bonjour Marius ! Voici un résumé de ta situation.")
@@ -209,27 +207,44 @@ elif page == "📂 Mes cours":
 
     matiere_selectionnee = st.selectbox("Choisis une matière", LISTE_MATIERES)
 
-    with st.form("formulaire_ajout_cours"):
-        fichier_uploade = st.file_uploader("Ajoute un cours (PDF ou photo)", type=["pdf", "jpg", "jpeg", "png"])
-        date_cours = st.date_input("Date du cours", value=date.today())
-        commentaire = st.text_input("Commentaire (optionnel)")
-        valider = st.form_submit_button("Enregistrer le cours")
+    # --- Bouton pour afficher/masquer le formulaire ---
+    if "afficher_form_cours" not in st.session_state:
+        st.session_state["afficher_form_cours"] = False
 
-        if valider:
-            if fichier_uploade is None:
-                st.warning("⚠️ Choisis un fichier avant de valider.")
-            else:
-                chemin_dossier = os.path.join(DOSSIER_COURS, matiere_selectionnee)
-                chemin_fichier = os.path.join(chemin_dossier, fichier_uploade.name)
-                with open(chemin_fichier, "wb") as f:
-                    f.write(fichier_uploade.getbuffer())
-
-                chemin_infos = chemin_fichier + ".infos.txt"
-                with open(chemin_infos, "w", encoding="utf-8") as f:
-                    f.write(f"Date : {date_cours}\nCommentaire : {commentaire}")
-
-                st.success("✅ Cours enregistré avec succès !")
+    col_bouton1, col_bouton2 = st.columns([1, 4])
+    with col_bouton1:
+        if not st.session_state["afficher_form_cours"]:
+            if st.button("➕ Ajouter un cours"):
+                st.session_state["afficher_form_cours"] = True
                 st.rerun()
+        else:
+            if st.button("✖️ Annuler"):
+                st.session_state["afficher_form_cours"] = False
+                st.rerun()
+
+    if st.session_state["afficher_form_cours"]:
+        with st.form("formulaire_ajout_cours"):
+            fichier_uploade = st.file_uploader("Ajoute un cours (PDF ou photo)", type=["pdf", "jpg", "jpeg", "png"])
+            date_cours = st.date_input("Date du cours", value=date.today())
+            commentaire = st.text_input("Commentaire (optionnel)")
+            valider = st.form_submit_button("Enregistrer le cours")
+
+            if valider:
+                if fichier_uploade is None:
+                    st.warning("⚠️ Choisis un fichier avant de valider.")
+                else:
+                    chemin_dossier = os.path.join(DOSSIER_COURS, matiere_selectionnee)
+                    chemin_fichier = os.path.join(chemin_dossier, fichier_uploade.name)
+                    with open(chemin_fichier, "wb") as f:
+                        f.write(fichier_uploade.getbuffer())
+
+                    chemin_infos = chemin_fichier + ".infos.txt"
+                    with open(chemin_infos, "w", encoding="utf-8") as f:
+                        f.write(f"Date : {date_cours}\nCommentaire : {commentaire}")
+
+                    st.session_state["afficher_form_cours"] = False
+                    st.success("✅ Cours enregistré avec succès !")
+                    st.rerun()
 
     st.markdown("---")
     st.subheader(f"{COULEURS_MATIERES[matiere_selectionnee]} Cours de {matiere_selectionnee}")
@@ -295,22 +310,39 @@ elif page == "🗓️ Agenda Examens":
 
     examens = charger_examens()
 
-    with st.form("formulaire_ajout_examen"):
-        matiere_examen = st.selectbox("Matière", LISTE_MATIERES)
-        date_examen = st.date_input("Date de l'examen", value=date.today())
-        commentaire_examen = st.text_input("Commentaire (optionnel)")
-        valider_examen = st.form_submit_button("Ajouter l'examen")
+    # --- Bouton pour afficher/masquer le formulaire ---
+    if "afficher_form_examen" not in st.session_state:
+        st.session_state["afficher_form_examen"] = False
 
-        if valider_examen:
-            nouvel_examen = {
-                "matiere": matiere_examen,
-                "date": str(date_examen),
-                "commentaire": commentaire_examen
-            }
-            examens.append(nouvel_examen)
-            sauvegarder_examens(examens)
-            st.success("✅ Examen ajouté avec succès !")
-            st.rerun()
+    col_bouton1, col_bouton2 = st.columns([1, 4])
+    with col_bouton1:
+        if not st.session_state["afficher_form_examen"]:
+            if st.button("➕ Ajouter un examen"):
+                st.session_state["afficher_form_examen"] = True
+                st.rerun()
+        else:
+            if st.button("✖️ Annuler"):
+                st.session_state["afficher_form_examen"] = False
+                st.rerun()
+
+    if st.session_state["afficher_form_examen"]:
+        with st.form("formulaire_ajout_examen"):
+            matiere_examen = st.selectbox("Matière", LISTE_MATIERES)
+            date_examen = st.date_input("Date de l'examen", value=date.today())
+            commentaire_examen = st.text_input("Commentaire (optionnel)")
+            valider_examen = st.form_submit_button("Ajouter l'examen")
+
+            if valider_examen:
+                nouvel_examen = {
+                    "matiere": matiere_examen,
+                    "date": str(date_examen),
+                    "commentaire": commentaire_examen
+                }
+                examens.append(nouvel_examen)
+                sauvegarder_examens(examens)
+                st.session_state["afficher_form_examen"] = False
+                st.success("✅ Examen ajouté avec succès !")
+                st.rerun()
 
     st.markdown("---")
     st.subheader("Examens à venir")
@@ -377,27 +409,44 @@ elif page == "📝 Exercices & Quiz":
 
     matiere_quiz = st.selectbox("Choisis une matière", LISTE_MATIERES, key="select_matiere_quiz")
 
-    with st.form("ajout_quiz"):
-        titre_quiz = st.text_input("Titre du quiz (ex: Chapitre 1 - La communication)")
-        texte_exercices = st.text_area(
-            "Colle tes questions/réponses au format :\nQ: question\nR: réponse\n\n(une ligne vide entre chaque bloc)",
-            height=200
-        )
-        valider_quiz = st.form_submit_button("Créer le quiz")
+    # --- Bouton pour afficher/masquer le formulaire ---
+    if "afficher_form_quiz" not in st.session_state:
+        st.session_state["afficher_form_quiz"] = False
 
-        if valider_quiz:
-            if not titre_quiz or not texte_exercices:
-                st.warning("⚠️ Remplis le titre et les questions avant de valider.")
-            else:
-                questions = parser_exercices(texte_exercices)
-                if not questions:
-                    st.warning("⚠️ Aucune question détectée. Vérifie le format Q:/R:")
+    col_bouton1, col_bouton2 = st.columns([1, 4])
+    with col_bouton1:
+        if not st.session_state["afficher_form_quiz"]:
+            if st.button("➕ Ajouter un quiz"):
+                st.session_state["afficher_form_quiz"] = True
+                st.rerun()
+        else:
+            if st.button("✖️ Annuler"):
+                st.session_state["afficher_form_quiz"] = False
+                st.rerun()
+
+    if st.session_state["afficher_form_quiz"]:
+        with st.form("ajout_quiz"):
+            titre_quiz = st.text_input("Titre du quiz (ex: Chapitre 1 - La communication)")
+            texte_exercices = st.text_area(
+                "Colle tes questions/réponses au format :\nQ: question\nR: réponse\n\n(une ligne vide entre chaque bloc)",
+                height=200
+            )
+            valider_quiz = st.form_submit_button("Créer le quiz")
+
+            if valider_quiz:
+                if not titre_quiz or not texte_exercices:
+                    st.warning("⚠️ Remplis le titre et les questions avant de valider.")
                 else:
-                    nom_fichier_quiz = titre_quiz.replace(" ", "_").replace("/", "-") + ".json"
-                    quiz_data = {"titre": titre_quiz, "questions": questions}
-                    sauvegarder_quiz(matiere_quiz, nom_fichier_quiz, quiz_data)
-                    st.success("✅ Quiz créé avec succès !")
-                    st.rerun()
+                    questions = parser_exercices(texte_exercices)
+                    if not questions:
+                        st.warning("⚠️ Aucune question détectée. Vérifie le format Q:/R:")
+                    else:
+                        nom_fichier_quiz = titre_quiz.replace(" ", "_").replace("/", "-") + ".json"
+                        quiz_data = {"titre": titre_quiz, "questions": questions}
+                        sauvegarder_quiz(matiere_quiz, nom_fichier_quiz, quiz_data)
+                        st.session_state["afficher_form_quiz"] = False
+                        st.success("✅ Quiz créé avec succès !")
+                        st.rerun()
 
     st.markdown("---")
     st.subheader(f"{COULEURS_MATIERES[matiere_quiz]} Quiz de {matiere_quiz}")
@@ -448,7 +497,6 @@ elif page == "📝 Exercices & Quiz":
 
                         col_a, col_b = st.columns(2)
                         with col_a:
-                            # --- Finition 2 : animation de motivation ---
                             if st.button("✅ J'ai réussi", key=f"reussi_{matiere_quiz}_{fichier}_{i}"):
                                 quiz["questions"][i]["statut"] = "reussi"
                                 sauvegarder_quiz(matiere_quiz, fichier, quiz)
