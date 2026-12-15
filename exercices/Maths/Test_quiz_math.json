@@ -1,0 +1,15 @@
+{
+  "titre": "Test quiz math",
+  "questions": [
+    {
+      "question": "Qu'est-ce qu'une SARL ?",
+      "reponse": "Une Société à Responsabilité Limitée, avec des associés.",
+      "statut": "reussi"
+    },
+    {
+      "question": "Qu'est-ce qu'une SAS ?",
+      "reponse": "Une Société par Actions Simplifiée, avec des actionnaires.",
+      "statut": "reussi"
+    }
+  ]
+}

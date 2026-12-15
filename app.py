@@ -3,7 +3,7 @@ import os
 import json
 from datetime import date, datetime, timedelta
 
-# ==================== CONFIGURATION ====================
+# ========== CONFIGURATION ==========
 
 LISTE_MATIERES = ["Management", "Droit", "Économie", "Sciences de Gestion", "Français", "Maths", "Espagnol"]
 
@@ -24,10 +24,9 @@ COULEURS_MATIERES = {
     "Espagnol": "🟫",
 }
 
-# ==================== FONCTIONS UTILITAIRES ====================
+# ========== FONCTIONS UTILES ==========
 
 def creer_dossiers():
-    """Crée tous les dossiers nécessaires au fonctionnement de l'application."""
     os.makedirs(DOSSIER_AGENDA, exist_ok=True)
     for matiere in LISTE_MATIERES:
         os.makedirs(os.path.join(DOSSIER_COURS, matiere), exist_ok=True)
@@ -35,7 +34,6 @@ def creer_dossiers():
 
 
 def charger_examens():
-    """Charge la liste des examens depuis le fichier JSON."""
     if not os.path.exists(FICHIER_EXAMENS):
         return []
     with open(FICHIER_EXAMENS, "r", encoding="utf-8") as f:
@@ -43,29 +41,25 @@ def charger_examens():
 
 
 def sauvegarder_examens(liste_examens):
-    """Sauvegarde la liste des examens dans le fichier JSON."""
     with open(FICHIER_EXAMENS, "w", encoding="utf-8") as f:
         json.dump(liste_examens, f, ensure_ascii=False, indent=2)
 
 
 def lister_cours_matiere(matiere):
-    """Retourne la liste des fichiers de cours pour une matière (sans les fichiers jumeaux)."""
     dossier = os.path.join(DOSSIER_COURS, matiere)
     if not os.path.exists(dossier):
         return []
     fichiers = os.listdir(dossier)
     cours = [f for f in fichiers if not f.endswith(".infos.txt") and not f.endswith(".resume.txt")]
-    return sorted(cours)
+    return cours
 
 
 def formater_date(date_obj):
-    """Formate une date en français : 'Lundi 15/01/2024'."""
     jour_semaine = JOURS_SEMAINE[date_obj.weekday()]
     return f"{jour_semaine} {date_obj.strftime('%d/%m/%Y')}"
 
 
 def generer_planning():
-    """Génère un planning de révision réparti entre aujourd'hui et chaque examen."""
     examens = charger_examens()
     aujourd_hui = date.today()
     planning = []
@@ -78,8 +72,8 @@ def generer_planning():
             continue
 
         matiere = examen["matiere"]
-        cours_matiere = lister_cours_matiere(matiere)
-        nb_cours = len(cours_matiere)
+        liste_cours = lister_cours_matiere(matiere)
+        nb_cours = len(liste_cours)
 
         if nb_cours == 0:
             continue
@@ -87,19 +81,22 @@ def generer_planning():
         nb_creneaux = nb_cours + 1
         pas = jours_restants / nb_creneaux
 
-        for i, nom_cours in enumerate(cours_matiere):
-            jour_seance = aujourd_hui + timedelta(days=round(pas * (i + 1)))
-            if jour_seance >= date_examen:
-                jour_seance = date_examen - timedelta(days=1)
+        for i, nom_cours in enumerate(liste_cours):
+            jours_a_ajouter = round(pas * (i + 1))
+            date_seance = aujourd_hui + timedelta(days=jours_a_ajouter)
+
+            if date_seance >= date_examen:
+                date_seance = date_examen - timedelta(days=1)
+
             planning.append({
-                "date": jour_seance,
+                "date": date_seance,
                 "matiere": matiere,
                 "action": f"Réviser : {nom_cours}"
             })
 
-        date_revision_generale = date_examen - timedelta(days=1)
+        date_veille = date_examen - timedelta(days=1)
         planning.append({
-            "date": date_revision_generale,
+            "date": date_veille,
             "matiere": matiere,
             "action": "🔁 Révision générale avant l'examen"
         })
@@ -108,26 +105,14 @@ def generer_planning():
     return planning
 
 
-# ==================== FONCTIONS EXERCICES (PALIER 4) ====================
-
 def parser_exercices(texte):
-    """
-    Découpe un texte collé au format :
-    Q: question
-    R: réponse
-
-    (ligne vide entre chaque bloc)
-    en une liste de dictionnaires {"question": ..., "reponse": ..., "statut": "non_fait"}
-    """
-    questions = []
     blocs = texte.strip().split("\n\n")
-
+    questions = []
     for bloc in blocs:
         lignes = bloc.strip().split("\n")
         question = ""
         reponse = ""
         for ligne in lignes:
-            ligne = ligne.strip()
             if ligne.startswith("Q:"):
                 question = ligne[2:].strip()
             elif ligne.startswith("R:"):
@@ -138,108 +123,121 @@ def parser_exercices(texte):
                 "reponse": reponse,
                 "statut": "non_fait"
             })
-
     return questions
 
 
 def lister_quiz_matiere(matiere):
-    """Retourne la liste des fichiers de quiz (.json) pour une matière."""
     dossier = os.path.join(DOSSIER_EXERCICES, matiere)
     if not os.path.exists(dossier):
         return []
     fichiers = [f for f in os.listdir(dossier) if f.endswith(".json")]
-    return sorted(fichiers)
+    return fichiers
 
 
 def charger_quiz(matiere, nom_fichier):
-    """Charge un quiz depuis son fichier JSON."""
     chemin = os.path.join(DOSSIER_EXERCICES, matiere, nom_fichier)
     with open(chemin, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
 def sauvegarder_quiz(matiere, nom_fichier, quiz):
-    """Sauvegarde un quiz dans son fichier JSON."""
     chemin = os.path.join(DOSSIER_EXERCICES, matiere, nom_fichier)
     with open(chemin, "w", encoding="utf-8") as f:
         json.dump(quiz, f, ensure_ascii=False, indent=2)
 
 
-# ==================== INITIALISATION ====================
+def calculer_statistiques():
+    stats_par_matiere = {}
+    total_global = {"non_fait": 0, "reussi": 0, "a_revoir": 0, "total": 0}
 
-creer_dossiers()
+    for matiere in LISTE_MATIERES:
+        fichiers_quiz = lister_quiz_matiere(matiere)
+        stats = {"non_fait": 0, "reussi": 0, "a_revoir": 0, "total": 0}
+
+        for nom_fichier in fichiers_quiz:
+            quiz = charger_quiz(matiere, nom_fichier)
+            for question in quiz["questions"]:
+                statut = question["statut"]
+                stats[statut] += 1
+                stats["total"] += 1
+
+        if stats["total"] > 0:
+            stats_par_matiere[matiere] = stats
+            total_global["non_fait"] += stats["non_fait"]
+            total_global["reussi"] += stats["reussi"]
+            total_global["a_revoir"] += stats["a_revoir"]
+            total_global["total"] += stats["total"]
+
+    return stats_par_matiere, total_global
+
+
+# ========== CONFIGURATION DE LA PAGE ==========
 
 st.set_page_config(page_title="Organisation de Marius", page_icon="📚")
+creer_dossiers()
+
 st.title("📚 Organisation Scolaire de Marius")
 
 page = st.sidebar.radio(
     "Navigation",
-    ["📂 Mes cours", "🗓️ Agenda Examens", "📋 Planning de Révisions", "📝 Exercices & Quiz"]
+    ["📂 Mes cours", "🗓️ Agenda Examens", "📋 Planning de Révisions", "📝 Exercices & Quiz", "📊 Progression"]
 )
 
-# ==================== PAGE : MES COURS ====================
+# ========== PAGE : MES COURS ==========
 
 if page == "📂 Mes cours":
     st.header("📂 Mes cours")
 
     matiere_choisie = st.selectbox("Choisis une matière", LISTE_MATIERES)
 
-    st.subheader(f"➕ Ajouter un cours en {matiere_choisie}")
+    st.subheader(f"Ajouter un cours en {matiere_choisie}")
 
     with st.form("formulaire_ajout_cours"):
-        fichier_upload = st.file_uploader(
-            "Choisis un fichier (PDF, photo)",
-            type=["pdf", "jpg", "jpeg", "png"]
-        )
+        fichier_upload = st.file_uploader("Choisis un fichier (PDF ou photo)", type=["pdf", "jpg", "jpeg", "png"])
         date_cours = st.date_input("Date du cours", value=date.today())
-        commentaire_cours = st.text_input("Commentaire (ex: Chapitre 3 - Les sociétés)")
-        bouton_ajout = st.form_submit_button("💾 Enregistrer le cours")
+        commentaire = st.text_input("Commentaire (optionnel)")
+        bouton_ajouter = st.form_submit_button("Ajouter le cours")
 
-        if bouton_ajout:
-            if fichier_upload is not None:
-                dossier_matiere = os.path.join(DOSSIER_COURS, matiere_choisie)
-                chemin_fichier = os.path.join(dossier_matiere, fichier_upload.name)
+    if bouton_ajouter and fichier_upload is not None:
+        dossier_matiere = os.path.join(DOSSIER_COURS, matiere_choisie)
+        chemin_fichier = os.path.join(dossier_matiere, fichier_upload.name)
 
-                with open(chemin_fichier, "wb") as f:
-                    f.write(fichier_upload.getbuffer())
+        with open(chemin_fichier, "wb") as f:
+            f.write(fichier_upload.getbuffer())
 
-                infos = {
-                    "date": str(date_cours),
-                    "commentaire": commentaire_cours
-                }
-                chemin_infos = chemin_fichier + ".infos.txt"
-                with open(chemin_infos, "w", encoding="utf-8") as f:
-                    json.dump(infos, f, ensure_ascii=False, indent=2)
+        chemin_infos = chemin_fichier + ".infos.txt"
+        with open(chemin_infos, "w", encoding="utf-8") as f:
+            f.write(f"Date : {date_cours}\n")
+            f.write(f"Commentaire : {commentaire}\n")
 
-                st.success(f"✅ Cours '{fichier_upload.name}' ajouté !")
-                st.rerun()
-            else:
-                st.warning("⚠️ Choisis d'abord un fichier.")
+        st.success(f"Cours '{fichier_upload.name}' ajouté avec succès !")
+        st.rerun()
 
-    st.subheader(f"📑 Cours en {matiere_choisie}")
+    st.divider()
+    st.subheader(f"Cours en {matiere_choisie}")
 
     liste_cours = lister_cours_matiere(matiere_choisie)
 
-    if not liste_cours:
-        st.info("Aucun cours enregistré pour cette matière.")
+    if len(liste_cours) == 0:
+        st.info("Aucun cours ajouté pour le moment.")
     else:
         for nom_fichier in liste_cours:
-            dossier_matiere = os.path.join(DOSSIER_COURS, matiere_choisie)
-            chemin_fichier = os.path.join(dossier_matiere, nom_fichier)
+            chemin_fichier = os.path.join(DOSSIER_COURS, matiere_choisie, nom_fichier)
             chemin_infos = chemin_fichier + ".infos.txt"
             chemin_resume = chemin_fichier + ".resume.txt"
 
-            commentaire_affiche = ""
-            if os.path.exists(chemin_infos):
-                with open(chemin_infos, "r", encoding="utf-8") as f:
-                    infos = json.load(f)
-                    commentaire_affiche = infos.get("commentaire", "")
-
             col1, col2 = st.columns([4, 1])
+
             with col1:
-                st.write(f"📄 **{nom_fichier}**" + (f" — {commentaire_affiche}" if commentaire_affiche else ""))
+                st.write(f"📄 **{nom_fichier}**")
+                if os.path.exists(chemin_infos):
+                    with open(chemin_infos, "r", encoding="utf-8") as f:
+                        infos = f.read()
+                    st.caption(infos.replace("\n", " | "))
+
             with col2:
-                if st.button("🗑️ Supprimer", key=f"suppr_{matiere_choisie}_{nom_fichier}"):
+                cle_suppr = f"suppr_{matiere_choisie}_{nom_fichier}"
+                if st.button("🗑️ Supprimer", key=cle_suppr):
                     os.remove(chemin_fichier)
                     if os.path.exists(chemin_infos):
                         os.remove(chemin_infos)
@@ -247,9 +245,11 @@ if page == "📂 Mes cours":
                         os.remove(chemin_resume)
                     st.rerun()
 
-            with st.expander("📝 Résumé Claude.ai"):
+            with st.expander("📝 Résumé Claude"):
                 cle_edition = f"edition_{matiere_choisie}_{nom_fichier}"
                 cle_textarea = f"textarea_{matiere_choisie}_{nom_fichier}"
+                cle_save = f"save_{matiere_choisie}_{nom_fichier}"
+                cle_modif = f"modif_{matiere_choisie}_{nom_fichier}"
 
                 resume_existant = ""
                 if os.path.exists(chemin_resume):
@@ -257,204 +257,246 @@ if page == "📂 Mes cours":
                         resume_existant = f.read()
 
                 if cle_edition not in st.session_state:
-                    st.session_state[cle_edition] = (resume_existant == "")
+                    st.session_state[cle_edition] = False
 
                 if st.session_state[cle_edition]:
-                    texte_resume = st.text_area(
-                        "Colle ici le résumé généré par Claude.ai",
-                        value=resume_existant,
-                        key=cle_textarea,
-                        height=200
-                    )
-                    if st.button("💾 Sauvegarder le résumé", key=f"save_{matiere_choisie}_{nom_fichier}"):
+                    nouveau_texte = st.text_area("Colle ton résumé ici", value=resume_existant, key=cle_textarea, height=200)
+                    if st.button("💾 Enregistrer", key=cle_save):
                         with open(chemin_resume, "w", encoding="utf-8") as f:
-                            f.write(texte_resume)
+                            f.write(nouveau_texte)
                         st.session_state[cle_edition] = False
                         st.rerun()
                 else:
-                    st.markdown(resume_existant)
-                    if st.button("✏️ Modifier", key=f"modif_{matiere_choisie}_{nom_fichier}"):
+                    if resume_existant:
+                        st.markdown(resume_existant)
+                    else:
+                        st.info("Aucun résumé pour ce cours.")
+
+                    if st.button("✏️ Modifier", key=cle_modif):
                         st.session_state[cle_edition] = True
                         st.rerun()
 
-# ==================== PAGE : AGENDA EXAMENS ====================
+# ========== PAGE : AGENDA EXAMENS ==========
 
 elif page == "🗓️ Agenda Examens":
-    st.header("🗓️ Agenda des Examens")
-
-    st.subheader("➕ Ajouter un examen")
+    st.header("🗓️ Agenda Examens")
 
     with st.form("formulaire_ajout_examen"):
         matiere_examen = st.selectbox("Matière", LISTE_MATIERES)
         date_examen = st.date_input("Date de l'examen", value=date.today())
-        commentaire_examen = st.text_input("Commentaire (ex: Chapitre 3 - Les sociétés)")
-        bouton_ajout_examen = st.form_submit_button("💾 Ajouter l'examen")
+        commentaire_examen = st.text_input("Commentaire (optionnel)")
+        bouton_ajouter_examen = st.form_submit_button("Ajouter l'examen")
 
-        if bouton_ajout_examen:
-            examens = charger_examens()
-            examens.append({
-                "matiere": matiere_examen,
-                "date": str(date_examen),
-                "commentaire": commentaire_examen
-            })
-            sauvegarder_examens(examens)
-            st.success("✅ Examen ajouté !")
-            st.rerun()
+    if bouton_ajouter_examen:
+        examens = charger_examens()
+        examens.append({
+            "matiere": matiere_examen,
+            "date": str(date_examen),
+            "commentaire": commentaire_examen
+        })
+        sauvegarder_examens(examens)
+        st.success("Examen ajouté !")
+        st.rerun()
 
-    st.subheader("📅 Examens à venir")
+    st.divider()
+    st.subheader("Examens à venir")
 
     examens = charger_examens()
+    aujourd_hui = date.today()
 
-    if not examens:
+    if len(examens) == 0:
         st.info("Aucun examen enregistré.")
     else:
-        aujourd_hui = date.today()
         examens_tries = sorted(examens, key=lambda e: e["date"])
 
         for index, examen in enumerate(examens_tries):
-            date_exam_obj = datetime.strptime(examen["date"], "%Y-%m-%d").date()
-            jours_restants = (date_exam_obj - aujourd_hui).days
+            date_examen_obj = datetime.strptime(examen["date"], "%Y-%m-%d").date()
+            jours_restants = (date_examen_obj - aujourd_hui).days
+            date_formatee = date_examen_obj.strftime("%d/%m/%Y")
 
             if jours_restants < 0:
-                pastille = "⚪"
-                texte_statut = f"passé le {date_exam_obj.strftime('%d/%m/%Y')}"
+                couleur = "⚪"
+                texte_jours = f"passé le {date_formatee}"
             elif jours_restants == 0:
-                pastille = "🔴"
-                texte_statut = "C'est aujourd'hui !"
+                couleur = "🔴"
+                texte_jours = "C'est aujourd'hui !"
             elif jours_restants == 1:
-                pastille = "🔴"
-                texte_statut = "Plus qu'1 jour !"
+                couleur = "🔴"
+                texte_jours = "Plus qu'1 jour !"
             elif jours_restants <= 3:
-                pastille = "🔴"
-                texte_statut = f"Plus que {jours_restants} jours"
+                couleur = "🔴"
+                texte_jours = f"Plus que {jours_restants} jours"
             elif jours_restants <= 7:
-                pastille = "🟠"
-                texte_statut = f"Plus que {jours_restants} jours"
+                couleur = "🟠"
+                texte_jours = f"Plus que {jours_restants} jours"
             else:
-                pastille = "🟢"
-                texte_statut = f"Plus que {jours_restants} jours"
+                couleur = "🟢"
+                texte_jours = f"Plus que {jours_restants} jours"
 
-            couleur_matiere = COULEURS_MATIERES.get(examen["matiere"], "")
+            col1, col2 = st.columns([5, 1])
 
-            col1, col2 = st.columns([4, 1])
             with col1:
-                st.write(f"{pastille} {couleur_matiere} **{examen['matiere']}** — {texte_statut}")
-                st.caption(f"📅 {date_exam_obj.strftime('%d/%m/%Y')} — {examen.get('commentaire', '')}")
+                st.write(f"{couleur} **{examen['matiere']}** — {texte_jours}")
+                st.caption(f"📅 {date_formatee} — {examen['commentaire']}")
+
             with col2:
-                if st.button("🗑️ Supprimer", key=f"suppr_examen_{index}"):
+                if st.button("🗑️", key=f"suppr_examen_{index}"):
                     examens.remove(examen)
                     sauvegarder_examens(examens)
                     st.rerun()
 
-# ==================== PAGE : PLANNING DE RÉVISIONS ====================
+# ========== PAGE : PLANNING DE RÉVISIONS ==========
 
 elif page == "📋 Planning de Révisions":
     st.header("📋 Planning de Révisions")
-    st.caption("Ce planning répartit automatiquement tes séances de révision entre aujourd'hui et chaque examen, en fonction du nombre de cours que tu as enregistrés.")
+    st.caption("Ce planning est généré automatiquement en fonction de tes examens et de tes cours. Il répartit les séances de révision entre aujourd'hui et chaque examen.")
 
     planning = generer_planning()
 
-    if not planning:
-        st.info("Aucun planning à afficher. Ajoute au moins un examen à venir et un cours dans la matière correspondante.")
+    if len(planning) == 0:
+        st.info("Aucune séance de révision à afficher pour le moment. Ajoute des examens et des cours pour générer ton planning !")
     else:
         date_precedente = None
+
         for seance in planning:
             if seance["date"] != date_precedente:
                 st.subheader(formater_date(seance["date"]))
                 date_precedente = seance["date"]
 
-            couleur = COULEURS_MATIERES.get(seance["matiere"], "")
+            couleur = COULEURS_MATIERES.get(seance["matiere"], "⬜")
             st.write(f"{couleur} **{seance['matiere']}** — {seance['action']}")
 
-# ==================== PAGE : EXERCICES & QUIZ ====================
+# ========== PAGE : EXERCICES & QUIZ ==========
 
 elif page == "📝 Exercices & Quiz":
     st.header("📝 Exercices & Quiz")
 
     matiere_quiz = st.selectbox("Choisis une matière", LISTE_MATIERES, key="select_matiere_quiz")
 
-    st.subheader(f"➕ Ajouter un quiz en {matiere_quiz}")
+    st.subheader(f"Créer un quiz en {matiere_quiz}")
 
-    with st.form("formulaire_ajout_quiz"):
-        titre_quiz = st.text_input("Titre du quiz (ex: Chapitre 3 - Les sociétés)")
-        texte_exercices = st.text_area(
-            "Colle ici les questions/réponses générées par Claude.ai",
-            height=250,
-            placeholder="Q: Qu'est-ce qu'une SARL ?\nR: Une Société à Responsabilité Limitée...\n\nQ: Autre question ?\nR: Autre réponse..."
+    with st.form("ajout_quiz"):
+        titre_quiz = st.text_input("Titre du quiz")
+        texte_questions = st.text_area(
+            "Colle tes questions/réponses (format Q: ... / R: ... , une ligne vide entre chaque question)",
+            height=200
         )
-        bouton_ajout_quiz = st.form_submit_button("💾 Enregistrer le quiz")
+        bouton_creer_quiz = st.form_submit_button("Créer le quiz")
 
-        if bouton_ajout_quiz:
-            if titre_quiz.strip() == "":
-                st.warning("⚠️ Donne un titre au quiz.")
-            elif texte_exercices.strip() == "":
-                st.warning("⚠️ Colle d'abord le texte des exercices.")
-            else:
-                questions = parser_exercices(texte_exercices)
-                if not questions:
-                    st.error("❌ Aucune question détectée. Vérifie le format (Q: ... / R: ... avec une ligne vide entre chaque bloc).")
-                else:
-                    quiz = {
-                        "titre": titre_quiz,
-                        "questions": questions
-                    }
-                    nom_fichier_quiz = titre_quiz.strip().replace(" ", "_").replace("/", "-") + ".json"
-                    sauvegarder_quiz(matiere_quiz, nom_fichier_quiz, quiz)
-                    st.success(f"✅ Quiz '{titre_quiz}' enregistré avec {len(questions)} question(s) !")
-                    st.rerun()
+    if bouton_creer_quiz and titre_quiz and texte_questions:
+        questions = parser_exercices(texte_questions)
 
-    st.subheader(f"📚 Quiz disponibles en {matiere_quiz}")
+        if len(questions) == 0:
+            st.error("Aucune question détectée. Vérifie le format (Q: ... puis R: ...).")
+        else:
+            nom_fichier = titre_quiz.replace(" ", "_").replace("/", "-") + ".json"
+            quiz = {"titre": titre_quiz, "questions": questions}
+            sauvegarder_quiz(matiere_quiz, nom_fichier, quiz)
+            st.success(f"Quiz '{titre_quiz}' créé avec {len(questions)} question(s) !")
+            st.rerun()
 
-    liste_quiz = lister_quiz_matiere(matiere_quiz)
+    st.divider()
+    st.subheader(f"Mes quiz en {matiere_quiz}")
 
-    if not liste_quiz:
-        st.info("Aucun quiz enregistré pour cette matière.")
+    fichiers_quiz = lister_quiz_matiere(matiere_quiz)
+
+    if len(fichiers_quiz) == 0:
+        st.info("Aucun quiz créé pour le moment.")
     else:
-        for nom_fichier_quiz in liste_quiz:
-            quiz = charger_quiz(matiere_quiz, nom_fichier_quiz)
+        for nom_fichier in fichiers_quiz:
+            quiz = charger_quiz(matiere_quiz, nom_fichier)
 
-            col1, col2 = st.columns([4, 1])
+            nb_total = len(quiz["questions"])
+            nb_fait = sum(1 for q in quiz["questions"] if q["statut"] != "non_fait")
+
+            col1, col2 = st.columns([5, 1])
             with col1:
-                st.markdown(f"### 📝 {quiz['titre']}")
+                st.write(f"**{quiz['titre']}**")
+                st.caption(f"Progression : {nb_fait}/{nb_total}")
             with col2:
-                if st.button("🗑️ Supprimer", key=f"suppr_quiz_{matiere_quiz}_{nom_fichier_quiz}"):
-                    chemin = os.path.join(DOSSIER_EXERCICES, matiere_quiz, nom_fichier_quiz)
+                if st.button("🗑️", key=f"suppr_quiz_{matiere_quiz}_{nom_fichier}"):
+                    chemin = os.path.join(DOSSIER_EXERCICES, matiere_quiz, nom_fichier)
                     os.remove(chemin)
                     st.rerun()
 
-            nb_questions = len(quiz["questions"])
-            nb_reussies = len([q for q in quiz["questions"] if q["statut"] == "reussi"])
-            st.caption(f"Progression : {nb_reussies}/{nb_questions} question(s) réussie(s)")
+            with st.expander(f"Voir les questions de '{quiz['titre']}'"):
+                for i, question in enumerate(quiz["questions"]):
+                    statut = question["statut"]
+                    if statut == "reussi":
+                        icone = "✅"
+                    elif statut == "a_revoir":
+                        icone = "🔁"
+                    else:
+                        icone = "⚪"
 
-            for i, question_data in enumerate(quiz["questions"]):
-                cle_voir = f"voir_{matiere_quiz}_{nom_fichier_quiz}_{i}"
+                    st.markdown(f"**{icone} Q{i+1} : {question['question']}**")
 
-                if question_data["statut"] == "reussi":
-                    pastille_statut = "✅"
-                elif question_data["statut"] == "a_revoir":
-                    pastille_statut = "🔁"
-                else:
-                    pastille_statut = "⚪"
-
-                with st.expander(f"{pastille_statut} Q{i+1} : {question_data['question']}"):
+                    cle_voir = f"voir_{matiere_quiz}_{nom_fichier}_{i}"
                     if cle_voir not in st.session_state:
                         st.session_state[cle_voir] = False
 
+                    if st.button("👁️ Voir la réponse", key=f"btn_{cle_voir}"):
+                        st.session_state[cle_voir] = not st.session_state[cle_voir]
+                        st.rerun()
+
                     if st.session_state[cle_voir]:
-                        st.markdown(f"**Réponse :** {question_data['reponse']}")
-                    else:
-                        if st.button("👁️ Voir la réponse", key=f"bouton_voir_{matiere_quiz}_{nom_fichier_quiz}_{i}"):
-                            st.session_state[cle_voir] = True
-                            st.rerun()
+                        st.write(f"➡️ {question['reponse']}")
 
                     col_a, col_b = st.columns(2)
                     with col_a:
-                        if st.button("✅ J'ai réussi", key=f"reussi_{matiere_quiz}_{nom_fichier_quiz}_{i}"):
+                        if st.button("✅ J'ai réussi", key=f"reussi_{matiere_quiz}_{nom_fichier}_{i}"):
                             quiz["questions"][i]["statut"] = "reussi"
-                            sauvegarder_quiz(matiere_quiz, nom_fichier_quiz, quiz)
+                            sauvegarder_quiz(matiere_quiz, nom_fichier, quiz)
                             st.rerun()
                     with col_b:
-                        if st.button("🔁 À revoir", key=f"revoir_{matiere_quiz}_{nom_fichier_quiz}_{i}"):
+                        if st.button("🔁 À revoir", key=f"revoir_{matiere_quiz}_{nom_fichier}_{i}"):
                             quiz["questions"][i]["statut"] = "a_revoir"
-                            sauvegarder_quiz(matiere_quiz, nom_fichier_quiz, quiz)
+                            sauvegarder_quiz(matiere_quiz, nom_fichier, quiz)
                             st.rerun()
+
+                    st.divider()
+
+# ========== PAGE : PROGRESSION ==========
+
+elif page == "📊 Progression":
+    st.header("📊 Progression")
+    st.caption("Cette page affiche un résumé de ton avancement. Elle ne modifie rien, elle fait juste le bilan.")
+
+    stats_par_matiere, total_global = calculer_statistiques()
+
+    if total_global["total"] == 0:
+        st.info("Aucun quiz pour le moment. Crée des quiz dans la page '📝 Exercices & Quiz' pour voir ta progression ici !")
+    else:
+        st.subheader("🌍 Progression globale")
+        pourcentage_global = round((total_global["reussi"] / total_global["total"]) * 100)
+        st.progress(pourcentage_global / 100)
+        st.write(f"✅ Réussi : {total_global['reussi']} | 🔁 À revoir : {total_global['a_revoir']} | ⚪ Non fait : {total_global['non_fait']} | Total : {total_global['total']}")
+        st.write(f"**{pourcentage_global}% de réussite**")
+
+        st.divider()
+        st.subheader("📚 Détail par matière")
+
+        for matiere, stats in stats_par_matiere.items():
+            couleur = COULEURS_MATIERES.get(matiere, "⬜")
+            pourcentage_matiere = round((stats["reussi"] / stats["total"]) * 100)
+            st.write(f"{couleur} **{matiere}** — {pourcentage_matiere}% de réussite ({stats['reussi']}/{stats['total']})")
+            st.progress(pourcentage_matiere / 100)
+
+        st.divider()
+        st.subheader("🔁 Questions à revoir en priorité")
+
+        questions_a_revoir = []
+        for matiere in LISTE_MATIERES:
+            fichiers_quiz = lister_quiz_matiere(matiere)
+            for nom_fichier in fichiers_quiz:
+                quiz = charger_quiz(matiere, nom_fichier)
+                for question in quiz["questions"]:
+                    if question["statut"] == "a_revoir":
+                        questions_a_revoir.append((matiere, quiz["titre"], question["question"]))
+
+        if len(questions_a_revoir) == 0:
+            st.success("Aucune question à revoir, bravo ! 🎉")
+        else:
+            for matiere, titre_quiz, question_texte in questions_a_revoir:
+                couleur = COULEURS_MATIERES.get(matiere, "⬜")
+                st.write(f"{couleur} **{matiere}** ({titre_quiz}) — {question_texte}")
