@@ -142,29 +142,31 @@ def parser_exercices(texte):
     return questions
 
 def lister_quiz_matiere(matiere):
-    dossier = os.path.join(DOSSIER_EXERCICES, matiere)
-    if not os.path.exists(dossier):
-        return []
-    return [f for f in os.listdir(dossier) if f.endswith(".json")]
+    reponse = supabase.table("quiz").select("*").eq("matiere", matiere).execute()
+    return reponse.data
 
-def charger_quiz(matiere, nom_fichier):
-    chemin = os.path.join(DOSSIER_EXERCICES, matiere, nom_fichier)
-    with open(chemin, "r", encoding="utf-8") as f:
-        return json.load(f)
+def sauvegarder_quiz(quiz):
+    supabase.table("quiz").update({
+        "questions": quiz["questions"]
+    }).eq("id", quiz["id"]).execute()
 
-def sauvegarder_quiz(matiere, nom_fichier, quiz):
-    chemin = os.path.join(DOSSIER_EXERCICES, matiere, nom_fichier)
-    with open(chemin, "w", encoding="utf-8") as f:
-        json.dump(quiz, f, ensure_ascii=False, indent=2)
+def creer_quiz(matiere, titre, questions):
+    supabase.table("quiz").insert({
+        "matiere": matiere,
+        "titre": titre,
+        "questions": questions
+    }).execute()
+
+def supprimer_quiz(id_quiz):
+    supabase.table("quiz").delete().eq("id", id_quiz).execute()
 
 def calculer_statistiques():
     stats_par_matiere = {}
     total_global = {"non_fait": 0, "reussi": 0, "a_revoir": 0, "total": 0}
     for matiere in LISTE_MATIERES:
-        fichiers_quiz = lister_quiz_matiere(matiere)
+        liste_quiz = lister_quiz_matiere(matiere)
         stats = {"non_fait": 0, "reussi": 0, "a_revoir": 0, "total": 0}
-        for fichier in fichiers_quiz:
-            quiz = charger_quiz(matiere, fichier)
+        for quiz in liste_quiz:
             for question in quiz["questions"]:
                 stats[question["statut"]] += 1
                 stats["total"] += 1
@@ -420,113 +422,110 @@ elif page == "📋 Planning de Révisions":
             couleur = COULEURS_MATIERES.get(seance["matiere"], "⬜")
             st.write(f"{couleur} **{seance['matiere']}** — {seance['action']}")
 
-# --- Page Exercices & Quiz ---
+    # --- Page Exercices & Quiz ---
 elif page == "📝 Exercices & Quiz":
-    st.header("📝 Exercices & Quiz")
+        st.header("📝 Exercices & Quiz")
 
-    matiere_quiz = st.selectbox("Choisis une matière", LISTE_MATIERES, key="select_matiere_quiz")
+        matiere_quiz = st.selectbox("Choisis une matière", LISTE_MATIERES, key="select_matiere_quiz")
 
-    # --- Bouton pour afficher/masquer le formulaire ---
-    if "afficher_form_quiz" not in st.session_state:
-        st.session_state["afficher_form_quiz"] = False
+        # --- Bouton pour afficher/masquer le formulaire ---
+        if "afficher_form_quiz" not in st.session_state:
+            st.session_state["afficher_form_quiz"] = False
 
-    col_bouton1, col_bouton2 = st.columns([1, 4])
-    with col_bouton1:
-        if not st.session_state["afficher_form_quiz"]:
-            if st.button("➕ Ajouter un quiz"):
-                st.session_state["afficher_form_quiz"] = True
-                st.rerun()
-        else:
-            if st.button("✖️ Annuler"):
-                st.session_state["afficher_form_quiz"] = False
-                st.rerun()
-
-    if st.session_state["afficher_form_quiz"]:
-        with st.form("ajout_quiz"):
-            titre_quiz = st.text_input("Titre du quiz (ex: Chapitre 1 - La communication)")
-            texte_exercices = st.text_area(
-                "Colle tes questions/réponses au format :\nQ: question\nR: réponse\n\n(une ligne vide entre chaque bloc)",
-                height=200
-            )
-            valider_quiz = st.form_submit_button("Créer le quiz")
-
-            if valider_quiz:
-                if not titre_quiz or not texte_exercices:
-                    st.warning("⚠️ Remplis le titre et les questions avant de valider.")
-                else:
-                    questions = parser_exercices(texte_exercices)
-                    if not questions:
-                        st.warning("⚠️ Aucune question détectée. Vérifie le format Q:/R:")
-                    else:
-                        nom_fichier_quiz = titre_quiz.replace(" ", "_").replace("/", "-") + ".json"
-                        quiz_data = {"titre": titre_quiz, "questions": questions}
-                        sauvegarder_quiz(matiere_quiz, nom_fichier_quiz, quiz_data)
-                        st.session_state["afficher_form_quiz"] = False
-                        st.success("✅ Quiz créé avec succès !")
-                        st.rerun()
-
-    st.markdown("---")
-    st.subheader(f"{COULEURS_MATIERES[matiere_quiz]} Quiz de {matiere_quiz}")
-
-    liste_fichiers_quiz = lister_quiz_matiere(matiere_quiz)
-
-    if not liste_fichiers_quiz:
-        st.info("Aucun quiz enregistré pour cette matière.")
-    else:
-        for fichier in liste_fichiers_quiz:
-            quiz = charger_quiz(matiere_quiz, fichier)
-
-            nb_reussi = sum(1 for q in quiz["questions"] if q["statut"] == "reussi")
-            nb_total = len(quiz["questions"])
-
-            col1, col2 = st.columns([4, 1])
-            with col1:
-                st.write(f"📘 **{quiz['titre']}**")
-            with col2:
-                if st.button("🗑️ Supprimer", key=f"suppr_quiz_{matiere_quiz}_{fichier}"):
-                    os.remove(os.path.join(DOSSIER_EXERCICES, matiere_quiz, fichier))
-                    st.success("✅ Quiz supprimé.")
+        col_bouton1, col_bouton2 = st.columns([1, 4])
+        with col_bouton1:
+            if not st.session_state["afficher_form_quiz"]:
+                if st.button("➕ Ajouter un quiz"):
+                    st.session_state["afficher_form_quiz"] = True
+                    st.rerun()
+            else:
+                if st.button("✖️ Annuler"):
+                    st.session_state["afficher_form_quiz"] = False
                     st.rerun()
 
-            st.caption(f"Progression : {nb_reussi}/{nb_total}")
-            st.progress(nb_reussi / nb_total if nb_total > 0 else 0)
+        if st.session_state["afficher_form_quiz"]:
+            with st.form("ajout_quiz"):
+                titre_quiz = st.text_input("Titre du quiz (ex: Chapitre 1 - La communication)")
+                texte_exercices = st.text_area(
+                    "Colle tes questions/réponses au format :\nQ: question\nR: réponse\n\n(une ligne vide entre chaque bloc)",
+                    height=200
+                )
+                valider_quiz = st.form_submit_button("Créer le quiz")
 
-            with st.expander("Voir les questions"):
-                for i, question in enumerate(quiz["questions"]):
-                    if question["statut"] == "reussi":
-                        icone_statut = "✅"
-                    elif question["statut"] == "a_revoir":
-                        icone_statut = "🔁"
+                if valider_quiz:
+                    if not titre_quiz or not texte_exercices:
+                        st.warning("⚠️ Remplis le titre et les questions avant de valider.")
                     else:
-                        icone_statut = "⚪"
-
-                    with st.expander(f"{icone_statut} Q{i+1} : {question['question']}"):
-                        cle_voir = f"voir_{matiere_quiz}_{fichier}_{i}"
-                        if cle_voir not in st.session_state:
-                            st.session_state[cle_voir] = False
-
-                        if st.button("👁️ Voir la réponse", key=f"btn_{cle_voir}"):
-                            st.session_state[cle_voir] = True
+                        questions = parser_exercices(texte_exercices)
+                        if not questions:
+                            st.warning("⚠️ Aucune question détectée. Vérifie le format Q:/R:")
+                        else:
+                            creer_quiz(matiere_quiz, titre_quiz, questions)
+                            st.session_state["afficher_form_quiz"] = False
+                            st.success("✅ Quiz créé avec succès !")
                             st.rerun()
 
-                        if st.session_state[cle_voir]:
-                            st.write(f"**Réponse :** {question['reponse']}")
+        st.markdown("---")
+        st.subheader(f"{COULEURS_MATIERES[matiere_quiz]} Quiz de {matiere_quiz}")
 
-                        col_a, col_b = st.columns(2)
-                        with col_a:
-                            if st.button("✅ J'ai réussi", key=f"reussi_{matiere_quiz}_{fichier}_{i}"):
-                                quiz["questions"][i]["statut"] = "reussi"
-                                sauvegarder_quiz(matiere_quiz, fichier, quiz)
-                                st.balloons()
-                                nb_reussi_apres = sum(1 for q in quiz["questions"] if q["statut"] == "reussi")
-                                if nb_reussi_apres == nb_total:
-                                    st.success("🎉 Bravo, tu as terminé ce quiz à 100% !")
+        liste_quiz = lister_quiz_matiere(matiere_quiz)
+
+        if not liste_quiz:
+            st.info("Aucun quiz enregistré pour cette matière.")
+        else:
+            for quiz in liste_quiz:
+
+                nb_reussi = sum(1 for q in quiz["questions"] if q["statut"] == "reussi")
+                nb_total = len(quiz["questions"])
+
+                col1, col2 = st.columns([4, 1])
+                with col1:
+                    st.write(f"📘 **{quiz['titre']}**")
+                with col2:
+                    if st.button("🗑️ Supprimer", key=f"suppr_quiz_{quiz['id']}"):
+                        supprimer_quiz(quiz["id"])
+                        st.success("✅ Quiz supprimé.")
+                        st.rerun()
+
+                st.caption(f"Progression : {nb_reussi}/{nb_total}")
+                st.progress(nb_reussi / nb_total if nb_total > 0 else 0)
+
+                with st.expander("Voir les questions"):
+                    for i, question in enumerate(quiz["questions"]):
+                        if question["statut"] == "reussi":
+                            icone_statut = "✅"
+                        elif question["statut"] == "a_revoir":
+                            icone_statut = "🔁"
+                        else:
+                            icone_statut = "⚪"
+
+                        with st.expander(f"{icone_statut} Q{i+1} : {question['question']}"):
+                            cle_voir = f"voir_{quiz['id']}_{i}"
+                            if cle_voir not in st.session_state:
+                                st.session_state[cle_voir] = False
+
+                            if st.button("👁️ Voir la réponse", key=f"btn_{cle_voir}"):
+                                st.session_state[cle_voir] = True
                                 st.rerun()
-                        with col_b:
-                            if st.button("🔁 À revoir", key=f"revoir_{matiere_quiz}_{fichier}_{i}"):
-                                quiz["questions"][i]["statut"] = "a_revoir"
-                                sauvegarder_quiz(matiere_quiz, fichier, quiz)
-                                st.rerun()
+
+                            if st.session_state[cle_voir]:
+                                st.write(f"**Réponse :** {question['reponse']}")
+
+                            col_a, col_b = st.columns(2)
+                            with col_a:
+                                if st.button("✅ J'ai réussi", key=f"reussi_{quiz['id']}_{i}"):
+                                    quiz["questions"][i]["statut"] = "reussi"
+                                    sauvegarder_quiz(quiz)
+                                    st.balloons()
+                                    nb_reussi_apres = sum(1 for q in quiz["questions"] if q["statut"] == "reussi")
+                                    if nb_reussi_apres == nb_total:
+                                        st.success("🎉 Bravo, tu as terminé ce quiz à 100% !")
+                                    st.rerun()
+                            with col_b:
+                                if st.button("🔁 À revoir", key=f"revoir_{quiz['id']}_{i}"):
+                                    quiz["questions"][i]["statut"] = "a_revoir"
+                                    sauvegarder_quiz(quiz)
+                                    st.rerun()
 
 # --- Page Progression ---
 elif page == "📊 Progression":
@@ -553,9 +552,8 @@ elif page == "📊 Progression":
         st.subheader("🔁 Questions à revoir en priorité")
         questions_a_revoir = []
         for matiere in LISTE_MATIERES:
-            fichiers = lister_quiz_matiere(matiere)
-            for fichier in fichiers:
-                quiz = charger_quiz(matiere, fichier)
+            liste_quiz = lister_quiz_matiere(matiere)
+            for quiz in liste_quiz:
                 for question in quiz["questions"]:
                     if question["statut"] == "a_revoir":
                         questions_a_revoir.append((matiere, quiz["titre"], question["question"]))
