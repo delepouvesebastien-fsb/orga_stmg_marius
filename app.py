@@ -2,6 +2,12 @@ import streamlit as st
 import os
 import json
 from datetime import date, datetime, timedelta
+from supabase import create_client, Client
+
+# Connexion à la base de données Supabase
+SUPABASE_URL = st.secrets["SUPABASE_URL"]
+SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 st.set_page_config(page_title="Organisation de Marius", page_icon="📚")
 
@@ -33,14 +39,32 @@ def creer_dossiers():
         os.makedirs(os.path.join(DOSSIER_EXERCICES, matiere), exist_ok=True)
 
 def charger_examens():
-    if not os.path.exists(FICHIER_EXAMENS):
-        return []
-    with open(FICHIER_EXAMENS, "r", encoding="utf-8") as f:
-        return json.load(f)
+    """Récupère la liste des contrôles depuis Supabase"""
+    reponse = supabase.table("controles").select("*").execute()
+    liste_controles = []
+    for ligne in reponse.data:
+        liste_controles.append({
+            "id": ligne["id"],
+            "matiere": ligne["matiere"],
+            "date": ligne["date_controle"],
+            "commentaire": ligne["commentaire"]
+        })
+    return liste_controles
+
+def ajouter_examen(matiere, date_examen, commentaire):
+    """Ajoute un nouveau contrôle directement dans Supabase."""
+    supabase.table("controles").insert({
+        "matiere": matiere,
+        "date_controle": str(date_examen),
+        "commentaire": commentaire
+    }).execute()
 
 def sauvegarder_examens(liste_examens):
     with open(FICHIER_EXAMENS, "w", encoding="utf-8") as f:
         json.dump(liste_examens, f, ensure_ascii=False, indent=2)
+
+def supprimer_examen(id_examen):
+    supabase.table("controles").delete().eq("id", id_examen).execute()
 
 def lister_cours_matiere(matiere):
     dossier = os.path.join(DOSSIER_COURS, matiere)
@@ -96,7 +120,7 @@ def generer_planning():
         planning.append({
             "date": jour_revision_generale,
             "matiere": matiere,
-            "action": "🔁 Révision générale avant l'examen"
+            "action": "🔁 Révision générale avant le contrôle"
         })
     planning.sort(key=lambda x: x["date"])
     return planning
@@ -161,7 +185,7 @@ st.title("📚 Organisation Scolaire de Marius")
 prochain = obtenir_prochain_examen()
 st.sidebar.markdown("---")
 if prochain is None:
-    st.sidebar.info("📅 Aucun examen prévu")
+    st.sidebar.info("📅 Aucun contrôle prévu")
 else:
     jours_restants, examen = prochain
     if jours_restants == 0:
@@ -173,7 +197,7 @@ else:
     else:
         st.sidebar.success(f"🟢 {examen['matiere']} dans {jours_restants} jour(s)")
 
-page = st.sidebar.radio("Navigation", ["🏠 Accueil", "📂 Mes cours", "🗓️ Agenda Examens", "📋 Planning de Révisions", "📝 Exercices & Quiz", "📊 Progression"])
+page = st.sidebar.radio("Navigation", ["🏠 Accueil", "📂 Mes cours", "🗓️ Agenda Contrôles", "📋 Planning de Révisions", "📝 Exercices & Quiz", "📊 Progression"])
 
 # --- Page Accueil ---
 if page == "🏠 Accueil":
@@ -181,17 +205,17 @@ if page == "🏠 Accueil":
     st.write("Bonjour Marius ! Voici un résumé de ta situation.")
 
     if prochain is None:
-        st.info("Aucun examen n'est prévu pour le moment. Ajoute-en un dans l'onglet 🗓️ Agenda Examens !")
+        st.info("Aucun contrôle n'est prévu pour le moment. Ajoute-en un dans l'onglet 🗓️ Agenda Contrôles !")
     else:
         jours_restants, examen = prochain
         if jours_restants == 0:
             st.error(f"🔴 **{examen['matiere']}** : c'est aujourd'hui !")
         elif jours_restants <= 3:
-            st.error(f"🔴 Prochain examen : **{examen['matiere']}** dans **{jours_restants} jour(s)**")
+            st.error(f"🔴 Prochain contrôle : **{examen['matiere']}** dans **{jours_restants} jour(s)**")
         elif jours_restants <= 7:
-            st.warning(f"🟠 Prochain examen : **{examen['matiere']}** dans **{jours_restants} jour(s)**")
+            st.warning(f"🟠 Prochain contrôle : **{examen['matiere']}** dans **{jours_restants} jour(s)**")
         else:
-            st.success(f"🟢 Prochain examen : **{examen['matiere']}** dans **{jours_restants} jour(s)**")
+            st.success(f"🟢 Prochain contrôle : **{examen['matiere']}** dans **{jours_restants} jour(s)**")
 
     stats_par_matiere, total_global = calculer_statistiques()
     if total_global["total"] > 0:
@@ -305,8 +329,8 @@ elif page == "📂 Mes cours":
                         st.rerun()
 
 # --- Page Agenda Examens ---
-elif page == "🗓️ Agenda Examens":
-    st.header("🗓️ Agenda Examens")
+elif page == "🗓️ Agenda Contrôles":
+    st.header("🗓️ Agenda Contrôles")
 
     examens = charger_examens()
 
@@ -317,7 +341,7 @@ elif page == "🗓️ Agenda Examens":
     col_bouton1, col_bouton2 = st.columns([1, 4])
     with col_bouton1:
         if not st.session_state["afficher_form_examen"]:
-            if st.button("➕ Ajouter un examen"):
+            if st.button("➕ Ajouter un contrôle"):
                 st.session_state["afficher_form_examen"] = True
                 st.rerun()
         else:
@@ -328,27 +352,21 @@ elif page == "🗓️ Agenda Examens":
     if st.session_state["afficher_form_examen"]:
         with st.form("formulaire_ajout_examen"):
             matiere_examen = st.selectbox("Matière", LISTE_MATIERES)
-            date_examen = st.date_input("Date de l'examen", value=date.today())
+            date_examen = st.date_input("Date du contrôle", value=date.today())
             commentaire_examen = st.text_input("Commentaire (optionnel)")
-            valider_examen = st.form_submit_button("Ajouter l'examen")
+            valider_examen = st.form_submit_button("Ajouter le contrôle")
 
             if valider_examen:
-                nouvel_examen = {
-                    "matiere": matiere_examen,
-                    "date": str(date_examen),
-                    "commentaire": commentaire_examen
-                }
-                examens.append(nouvel_examen)
-                sauvegarder_examens(examens)
+                ajouter_examen(matiere_examen, date_examen, commentaire_examen)
                 st.session_state["afficher_form_examen"] = False
-                st.success("✅ Examen ajouté avec succès !")
+                st.success("✅ Contrôle ajouté avec succès !")
                 st.rerun()
 
     st.markdown("---")
-    st.subheader("Examens à venir")
+    st.subheader("Contrôles à venir")
 
     if not examens:
-        st.info("Aucun examen enregistré.")
+        st.info("Aucun contrôle enregistré.")
     else:
         aujourd_hui = date.today()
         for index, examen in enumerate(examens):
@@ -380,20 +398,19 @@ elif page == "🗓️ Agenda Examens":
                 st.caption(f"📅 {date_obj.strftime('%d/%m/%Y')} — {examen['commentaire']}")
             with col2:
                 if st.button("🗑️ Supprimer", key=f"suppr_examen_{index}"):
-                    examens.pop(index)
-                    sauvegarder_examens(examens)
-                    st.success("✅ Examen supprimé.")
-                    st.rerun()
+                        supprimer_examen(examen["id"])
+                        st.success("✅ Contrôle supprimé.")
+                        st.rerun()
 
 # --- Page Planning de Révisions ---
 elif page == "📋 Planning de Révisions":
     st.header("📋 Planning de Révisions")
-    st.caption("Ce planning est généré automatiquement en répartissant tes cours jusqu'à la date de chaque examen.")
+    st.caption("Ce planning est généré automatiquement en répartissant tes cours jusqu'à la date de chaque contrôle.")
 
     planning = generer_planning()
 
     if not planning:
-        st.info("Aucun planning à afficher. Ajoute des examens et des cours pour générer ton planning.")
+        st.info("Aucun planning à afficher. Ajoute des contrôles et des cours pour générer ton planning.")
     else:
         date_precedente = None
         for seance in planning:
